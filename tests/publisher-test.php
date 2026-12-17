@@ -20,7 +20,7 @@ namespace {
     require __DIR__ . '/../includes/Core/Publisher.php';
     class WP_Error { function get_error_message() { return 'failure'; } }
     class WP_Post {
-        public $post_status = 'publish', $post_type = 'post', $post_title = '', $post_excerpt = '';
+        public $post_password = '', $post_status = 'publish', $post_type = 'post', $post_title = '', $post_excerpt = '';
         function __construct( public int $ID, public string $post_content = '' ) {}
     }
     function check( $ok, $message ) {
@@ -42,8 +42,11 @@ namespace {
     $meta[5][ $lock ] = 1;
     $meta[6]['_ctb_skip_crosspost'] = 1;
     $meta[7]['_ctb_bluesky_uri'] = 'existing';
-    foreach ( range( 1, 7 ) as $id ) {
+    $meta[8]['activitypub_content_visibility'] = 'quiet-public';
+    $meta[9]['activitypub_content_visibility'] = 'local';
+    foreach ( range( 1, 10 ) as $id ) {
         $post = new WP_Post( $id, 3 === $id ? '#blacksky' : '' );
+        if ( 10 === $id ) $post->post_password = 'protected';
         $publisher->maybe_crosspost( 'publish', 'draft', $post );
         $publisher->maybe_crosspost_publish_hook( $id, $post, 'draft' );
         check( (bool) get_post_meta( $id, $lock ) === ( 5 === $id ), 'lock ownership' );

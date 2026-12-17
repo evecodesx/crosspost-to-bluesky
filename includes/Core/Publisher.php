@@ -29,6 +29,12 @@ class Publisher {
         if ( 'publish' !== $new_status || 'publish' === $old_status ) {
             return;
         }
+        // EMA stores unlisted posts as published with ActivityPub visibility metadata.
+        if ( ! empty( $post->post_password ) ) return;
+        $visibility = get_post_meta( $post->ID, 'activitypub_content_visibility', true );
+        if ( ! in_array( $visibility, [ '', 'public' ], true ) ) return;
+        if ( function_exists( 'Activitypub\\get_content_visibility' )
+            && ! in_array( \Activitypub\get_content_visibility( $post->ID ), [ '', 'public' ], true ) ) return;
         if ( ! $this->options->get( 'auto_crosspost', 1 ) ) return;
         $enabled = (array) $this->options->get( 'enabled_post_types', [ 'post' ] );
         $this->logger->debug( 'Checking enabled post types.', [ 'post_type' => $post->post_type, 'enabled' => $enabled ] );
