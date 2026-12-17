@@ -2,6 +2,7 @@
 namespace CTB\Core;
 use CTB\Api\PostCreator;
 class Publisher {
+    private array $attempted = [];
     public function __construct( private PostCreator $creator, private Options $options, private Logger $logger ) {}
     public function register_hooks(): void {
         add_action( 'transition_post_status', [ $this, 'maybe_crosspost' ], 10, 3 );
@@ -51,30 +52,41 @@ class Publisher {
         }
 
         if ( get_post_meta( $post->ID, '_ctb_crosspost_in_progress', true ) ) { $this->logger->debug( 'Skipped: crosspost already in progress.', [ 'post_id' => $post->ID ] ); return; }
-        update_post_meta( $post->ID, '_ctb_crosspost_in_progress', 1 );
+        // Several WordPress hooks can fire for one publish. A thrown error
+        // may follow a remote write, so never replay it in the same request.
+        if ( isset( $this->attempted[ $post->ID ] ) ) return;
+        $this->attempted[ $post->ID ] = true;
+        try {
+            if ( ! add_post_meta( $post->ID, '_ctb_crosspost_in_progress', 1, true ) ) return;
+            $locked = true;
 
-        $this->logger->info(
-            $blacksky_only ? 'Starting Blacksky-only crosspost.' : 'Starting crosspost.',
-            [ 'post_id' => $post->ID, 'post_type' => $post->post_type ]
-        );
+            $this->logger->info(
+                $blacksky_only ? 'Starting Blacksky-only crosspost.' : 'Starting crosspost.',
+                [ 'post_id' => $post->ID, 'post_type' => $post->post_type ]
+            );
 
-        $result = $this->creator->create_from_post( $post, $blacksky_only );
-        if ( is_wp_error( $result ) ) {
-            update_post_meta( $post->ID, '_ctb_last_error', $result->get_error_message() );
-            delete_post_meta( $post->ID, '_ctb_crosspost_in_progress' );
-            $this->logger->error( 'Crosspost failed: ' . $result->get_error_message(), [ 'post_id' => $post->ID ] );
-            return;
+            $result = $this->creator->create_from_post( $post, $blacksky_only );
+            if ( is_wp_error( $result ) ) {
+                update_post_meta( $post->ID, '_ctb_last_error', $result->get_error_message() );
+                $this->logger->error( 'Crosspost failed: ' . $result->get_error_message(), [ 'post_id' => $post->ID ] );
+                return;
+            }
+
+            update_post_meta( $post->ID, $published_uri_meta, $result['uri'] ?? '' );
+            update_post_meta( $post->ID, $published_cid_meta, $result['cid'] ?? '' );
+            delete_post_meta( $post->ID, '_ctb_last_error' );
+
+            $this->logger->info(
+                $blacksky_only ? 'Blacksky-only crosspost succeeded.' : 'Crosspost succeeded.',
+                [ 'post_id' => $post->ID, 'uri' => $result['uri'] ?? '' ]
+            );
+        } catch ( \Throwable $error ) {
+            $message = 'Unexpected crosspost failure. Check remote records before retrying.';
+            update_post_meta( $post->ID, '_ctb_last_error', $message );
+            $this->logger->error( $message, [ 'post_id' => $post->ID, 'exception' => get_class( $error ) ] );
+        } finally {
+            if ( isset( $locked ) ) delete_post_meta( $post->ID, '_ctb_crosspost_in_progress' );
         }
-
-        update_post_meta( $post->ID, $published_uri_meta, $result['uri'] ?? '' );
-        update_post_meta( $post->ID, $published_cid_meta, $result['cid'] ?? '' );
-        delete_post_meta( $post->ID, '_ctb_last_error' );
-        delete_post_meta( $post->ID, '_ctb_crosspost_in_progress' );
-
-        $this->logger->info(
-            $blacksky_only ? 'Blacksky-only crosspost succeeded.' : 'Crosspost succeeded.',
-            [ 'post_id' => $post->ID, 'uri' => $result['uri'] ?? '' ]
-        );
     }
 
     private function has_blacksky_route_command( \WP_Post $post ): bool {

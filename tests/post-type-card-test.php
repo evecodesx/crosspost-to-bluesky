@@ -17,6 +17,8 @@ namespace CTB\Core {
     class Logger { public function debug( string $message, array $context = [] ): void {} }
 }
 namespace {
+    function wp_http_validate_url( $url ) { return filter_var( $url, FILTER_VALIDATE_URL ); }
+    function wp_parse_url( $url, $component = -1 ) { return parse_url( $url, $component ); }
     class WP_Post {
         public int $ID = 1;
         public string $post_title = '';

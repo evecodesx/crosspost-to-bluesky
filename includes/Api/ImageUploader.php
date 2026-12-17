@@ -48,8 +48,15 @@ class ImageUploader {
         if ( is_wp_error( $response ) ) return null;
         $body = wp_remote_retrieve_body( $response );
         if ( ! $body ) return null;
+        if ( ! function_exists( 'wp_tempnam' ) ) {
+            require_once ABSPATH . 'wp-admin/includes/file.php';
+        }
         $tmp = wp_tempnam();
-        file_put_contents( $tmp, $body );
+        if ( ! $tmp ) return null;
+        if ( file_put_contents( $tmp, $body ) !== strlen( $body ) ) {
+            wp_delete_file( $tmp );
+            return null;
+        }
         return $tmp;
     }
 }

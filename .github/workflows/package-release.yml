@@ -31,9 +31,12 @@ jobs:
             php -l "$file"
           done < <(find . -type f -name '*.php' -print0)
 
-      - name: Run threading regression tests
+      - name: Run plugin regression tests
         shell: bash
-        run: php tests/threading-test.php
+        run: |
+          set -e
+          for test in tests/*-test.php; do php "$test"; done
+          php tests/media-test.php VideoUploader
 
       - name: Read and verify plugin version
         id: version
