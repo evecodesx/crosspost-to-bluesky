@@ -489,7 +489,8 @@ class PostCreator {
         $excerpt   = has_excerpt( $post ) ? wp_strip_all_tags( html_entity_decode( $post->post_excerpt, ENT_QUOTES, 'UTF-8' ) ) : wp_trim_words( $raw, 55, '...' );
         $content   = $raw;
         $permalink = get_permalink( $post );
-        $is_social_note = $post->post_type === 'jetpack-social-note';
+        // Enable Mastodon Apps uses ema-post for short-form statuses.
+        $is_social_note = in_array( $post->post_type, [ 'jetpack-social-note', 'ema-post' ], true );
         $is_note   = ( ! $title || 'post-format-status' === get_post_format( $post ) || $post->post_type === 'indieblocks_note' || $is_social_note );
         if ( $is_note ) $template = preg_replace( '/^\{title\}\s*/m', '', $template );
         if ( false !== strpos( $template, '{title}' ) && false !== strpos( $template, '{content}' ) ) $template = preg_replace( '/\{title\}\s*\R+\s*\{content\}/u', '{title} {content}', $template );
