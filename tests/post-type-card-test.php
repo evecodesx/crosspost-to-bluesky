@@ -89,5 +89,34 @@ namespace {
     $assert( ! str_contains( $text, 'https://evecodes.com/sn/voice-memo/' ), 'Social Note still suppresses its own permalink when content has another URL' );
     $assert( $findPrimaryUrl->invoke( $creator, $text ) === 'https://example.com/story', 'Social Note preserves ordinary external URLs for intentional cards' );
 
+    // EMA statuses must remain native social posts, regardless of permalink settings.
+    $ema = new \WP_Post();
+    $ema->ID = 12;
+    $ema->post_title = 'Generated status title';
+    $ema->post_type = 'ema-post';
+    $permalinks[12] = 'https://evecodes.com/?ema-post=12';
+    foreach ( [ 0, 1 ] as $include_permalink ) {
+        foreach ( [ '{title} {content}', "{title}\n{content}\n{url}" ] as $template ) {
+            $optionsProp->setValue( $creator, new \CTB\Core\Options( [
+                'template' => $template,
+                'include_permalink' => $include_permalink,
+            ] ) );
+
+            $ema->post_content = 'Plain EMA status';
+            $text = $buildText->invoke( $creator, $ema );
+            $assert( 'Plain EMA status' === $text, 'EMA text-only status contains only the user text' );
+            $assert( null === $findPrimaryUrl->invoke( $creator, $text ), 'EMA status does not create a self-link card' );
+
+            $ema->post_content = 'Read this https://example.com/story';
+            $text = $buildText->invoke( $creator, $ema );
+            $assert( 'Read this https://example.com/story' === $text, 'EMA preserves user-entered external URL' );
+            $assert( 'https://example.com/story' === $findPrimaryUrl->invoke( $creator, $text ), 'EMA intentional link still generates a card' );
+
+            $ema->post_content = 'Another post https://evecodes.com/?ema-post=7';
+            $text = $buildText->invoke( $creator, $ema );
+            $assert( 'https://evecodes.com/?ema-post=7' === $findPrimaryUrl->invoke( $creator, $text ), 'EMA preserves intentional links to other posts on the same site' );
+        }
+    }
+
     echo "All post-type card regression tests passed.\n";
 }
